@@ -5,7 +5,6 @@ game also runs in memory, at whatever speed the solver allows.
 """
 
 import argparse
-import inspect
 import logging
 import multiprocessing
 import random
@@ -83,21 +82,10 @@ def report(name: str, results: list[Result], seconds: float) -> str:
     )
 
 
-def build(name: str, depth: int | None = None, nodes: int | None = None) -> Solver:
-    """The registered solver `name`, with its budget overridden when given.
-
-    Only the knobs the solver takes are passed: the Rust search has no node
-    budget, so `--nodes` is the Python solvers' alone.
-    """
-    given: dict[str, int | None] = {"depth": depth, "nodes": nodes}
-    takes = inspect.signature(SOLVERS[name]).parameters
-    return SOLVERS[name](**{key: value for key, value in given.items() if key in takes and value is not None})
-
-
 def _games(job: tuple[str, int | None, int | None, int, int]) -> list[Result]:
     """One process's share: build the solver here, then play."""
     name, depth, nodes, seed, count = job
-    return match(build(name, depth, nodes), count, seed)
+    return match(SOLVERS[name](depth=depth, nodes=nodes), count, seed)
 
 
 class Options(argparse.Namespace):

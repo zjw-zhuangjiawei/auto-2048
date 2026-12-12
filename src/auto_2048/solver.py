@@ -27,11 +27,18 @@ logger = logging.getLogger(__name__)
 # are measured in log2 tile values, so these numbers are comparable.
 WEIGHTS = (270.0, 100.0, 60.0, 1.0)
 DEAD_END = 1e6
+DEFAULT_DEPTH = 8
 DEFAULT_NODES = 2_000
 
 
 class Solver:
-    """A policy.  `choose` returns None when no direction changes the board."""
+    """A policy.  `choose` returns None when no direction changes the board.
+
+    Every solver is built from the same two knobs: `depth` bounds the search and
+    `nodes` its budget in chance nodes, either left at None for the default.  A
+    solver that does not search by budget — the Rust one runs to a depth — takes
+    `nodes` and ignores it, so one caller can build any registered solver.
+    """
 
     name = "solver"
 
@@ -57,16 +64,16 @@ class Expectimax(Solver):
 
     def __init__(
         self,
-        depth: int = 8,
-        nodes: int = DEFAULT_NODES,
+        depth: int | None = None,
+        nodes: int | None = None,
         leaf: Callable[[Board], float] | None = None,
     ) -> None:
-        if depth < 1:
+        self.depth = DEFAULT_DEPTH if depth is None else depth
+        self.nodes = DEFAULT_NODES if nodes is None else nodes
+        if self.depth < 1:
             raise ValueError("depth must be >= 1")
-        if nodes < 1:
+        if self.nodes < 1:
             raise ValueError("nodes must be >= 1")
-        self.depth = depth
-        self.nodes = nodes
         self.leaf = leaf or _heuristic
         self._left = 0
         self._table: dict[tuple[tuple[tuple[int, ...], ...], int], float] = {}
@@ -153,7 +160,7 @@ class Learned(Expectimax):
     ALPHA = 0.01
     SAVE_EVERY = 200
 
-    def __init__(self, depth: int = 8, nodes: int = DEFAULT_NODES, path: Path | None = None) -> None:
+    def __init__(self, depth: int | None = None, nodes: int | None = None, path: Path | None = None) -> None:
         self.path = Path(path or learn.DEFAULT_WEIGHTS)
         self.net = learn.Net.load(self.path)
         self.learned = 0
@@ -248,7 +255,8 @@ class Nneonneo(Solver):
 
     name = "nneonneo"
 
-    def __init__(self, depth: int | None = None) -> None:
+    def __init__(self, depth: int | None = None, nodes: int | None = None) -> None:
+        """`nodes` is ignored: the ported search runs to a depth, not to a budget."""
         if _rust is None:
             raise ImportError("the Rust search is not built: run scripts/build-rust.sh")
         self.engine = _rust.Nneonneo(depth=depth)

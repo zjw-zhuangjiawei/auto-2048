@@ -101,6 +101,12 @@ class Registry(unittest.TestCase):
             solver.register()
             self.assertIn("learned", solver.SOLVERS)
 
+    def test_every_solver_takes_the_same_knobs(self):
+        # One caller builds any solver, so the constructor is one contract.
+        for name in list(SOLVERS):
+            with self.subTest(solver=name):
+                self.assertIsNotNone(SOLVERS[name](depth=2, nodes=50))
+
 
 class Incremental(unittest.TestCase):
     """The learned policy takes one TD(0) sample from every move it really makes."""
