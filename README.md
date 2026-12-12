@@ -66,7 +66,8 @@ data directory elsewhere) and `learned` appears. To train your own instead:
 uv run python -m auto_2048.learn --actions 100000000 --batch 1024
 ```
 
-which writes the same file. `s` swaps between the solvers.
+which writes the same file; `--resume PATH` continues from weights you already
+have. `s` swaps between the solvers.
 
 Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
 newest one.
@@ -115,7 +116,8 @@ file is just the defaults. It holds choices only: the device is picked each run
 Nothing is printed to the terminal — the app owns it — so everything goes to a
 log file in the platform's cache directory: `~/.cache/auto-2048/auto-2048.log` on
 Linux, `~/Library/Caches/auto-2048/` on macOS, `%LOCALAPPDATA%\auto-2048\` on
-Windows.
+Windows. A training run writes `learn.log` beside it and prints its progress as
+well, so the two can run at the same time.
 
 `AUTO_2048_LOG` picks the level (`trace`, `debug`, `info`, `warn`, `error`;
 default `info`) and `AUTO_2048_LOG_FILE` moves the file:

@@ -1,13 +1,16 @@
 """One log for the package: five levels, always in a file.
 
-The TUI owns stdout, so nothing here writes to the terminal: the handler goes to
+The TUI owns stdout, so nothing here writes to the terminal unless a run asks for
+it (`stream=True`, for a training run); the handler goes to
 `AUTO_2048_LOG_FILE`, by default the platform's cache directory
 (`~/.cache/auto-2048/auto-2048.log` on Linux), and `AUTO_2048_LOG` picks the level
-— `trace`, `debug`, `info`, `warn` or `error`.
+— `trace`, `debug`, `info`, `warn` or `error`.  The app and a training run write
+different files (`auto-2048.log`, `learn.log`), so they can run at the same time.
 """
 
 import logging
 import os
+import sys
 from pathlib import Path
 
 import platformdirs
@@ -28,20 +31,33 @@ DEFAULT_PATH = Path(platformdirs.user_cache_dir(APP)) / "auto-2048.log"
 logging.addLevelName(TRACE, "TRACE")
 
 
-def setup(level: str | None = None, path: Path | None = None) -> Path:
-    """Point the package's log at a file and a level; safe to call more than once."""
+def default_path(name: str = "auto-2048") -> Path:
+    """Where a log lands when no path is given: one file per `name`."""
+    return DEFAULT_PATH.with_name(f"{name}.log")
+
+
+def setup(level: str | None = None, path: Path | None = None, name: str = "auto-2048", stream: bool = False) -> Path:
+    """Point the package's log at a file and a level; safe to call more than once.
+
+    `stream` puts the same lines on stdout as well, for a run whose output is the
+    point — a training run — rather than one that owns the terminal.
+    """
     logger = logging.getLogger("auto_2048")
-    name = (level or os.environ.get("AUTO_2048_LOG", "info")).lower()
-    logger.setLevel(LEVELS.get(name, logging.INFO))
+    chosen = (level or os.environ.get("AUTO_2048_LOG", "info")).lower()
+    logger.setLevel(LEVELS.get(chosen, logging.INFO))
     for handler in list(logger.handlers):
         logger.removeHandler(handler)
         handler.close()
-    file = path or Path(os.environ.get("AUTO_2048_LOG_FILE") or DEFAULT_PATH)
+    file = path or Path(os.environ.get("AUTO_2048_LOG_FILE") or default_path(name))
     file.parent.mkdir(parents=True, exist_ok=True)
     handler = logging.FileHandler(file, encoding="utf-8")
     handler.setFormatter(logging.Formatter(FORMAT))
     logger.addHandler(handler)
-    logger.propagate = False  # the file is the only destination
+    if stream:
+        console = logging.StreamHandler(sys.stdout)
+        console.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(console)
+    logger.propagate = False  # the handlers are the only destination
     return file
 
 

@@ -22,6 +22,7 @@ cell (r, c) at bit 4 * (4*r + c).  That keeps a value lookup to a few shifts; th
 import argparse
 import hashlib
 import json
+import logging
 import time
 import zlib
 from array import array
@@ -38,6 +39,11 @@ from numpy.typing import NDArray
 from auto_2048 import log
 from auto_2048.board import SIZE, Board, Direction
 from auto_2048.config import APP
+
+# Named, not `__name__`: `python -m auto_2048.learn` runs this file as `__main__`,
+# which is not under the `auto_2048` logger and would drop the messages.
+logger = logging.getLogger("auto_2048.learn")
+
 
 # Twelve windows over the board, six 2x3 and six 3x2, in row-major cell order.
 PATTERNS = tuple(
@@ -517,10 +523,13 @@ class Batch:
                 score, tile = self.evaluate(games)
                 if out is not None:
                     self.save(out)
-                print(
-                    f"{done:>13,} actions  {done / (time.perf_counter() - started):7.0f}/s  "
-                    f"greedy {score:9.0f}  tile {tile:>6}  {self.games:6} games",
-                    flush=True,
+                logger.info(
+                    "%13d actions %7.0f/s greedy %.0f tile %d %d games",
+                    done,
+                    done / (time.perf_counter() - started),
+                    score,
+                    tile,
+                    self.games,
                 )
         if out is not None:
             self.save(out)
@@ -544,11 +553,11 @@ class Options(argparse.Namespace):
     report: int
     games: int
     out: Path
-    resume: bool
+    resume: Path | None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    log.setup()
+    log.setup(name="learn", stream=True)
     parser = argparse.ArgumentParser(description="Train the 2048 evaluation function.")
     parser.add_argument("--actions", type=int, default=100_000_000)
     parser.add_argument("--alpha", type=float, default=0.1)
@@ -557,19 +566,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--report", type=int, default=1_000_000)
     parser.add_argument("--games", type=int, default=3)
     parser.add_argument("--out", type=Path, default=DEFAULT_WEIGHTS)
-    parser.add_argument("--resume", action="store_true", help="continue from the weights already at --out")
+    parser.add_argument("--resume", type=Path, default=None, help="start from the weights at this path")
     args = Options()
     parser.parse_args(argv, namespace=args)
 
-    if args.resume:
-        if not args.out.exists():
-            raise SystemExit(f"nothing to resume: {args.out} does not exist")
-        print(f"resumed {args.out}", flush=True)
-        batch = Batch.from_net(Net.load(args.out), args.batch, args.seed)
+    if args.resume is not None:
+        logger.info("resumed %s", args.resume)
+        batch = Batch.from_net(Net.load(args.resume), args.batch, args.seed)
     else:
         batch = Batch(args.batch, args.seed)
     batch.run(args.actions, args.alpha, args.report, args.games, args.out)
-    print(f"wrote {args.out} ({args.out.stat().st_size // 1_000_000} MB)")
+    logger.info("wrote %s (%d MB)", args.out, args.out.stat().st_size // 1_000_000)
     return 0
 
 

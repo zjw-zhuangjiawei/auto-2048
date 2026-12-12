@@ -2,8 +2,24 @@ import logging
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from auto_2048 import log
+
+
+class Files(unittest.TestCase):
+    """The app and a training run must not write the same file."""
+
+    def test_each_name_gets_its_own_file_in_the_same_directory(self):
+        self.assertEqual(log.default_path().name, "auto-2048.log")
+        self.assertEqual(log.default_path("learn").name, "learn.log")
+        self.assertEqual(log.default_path("learn").parent, log.default_path().parent)
+
+    def test_the_name_reaches_the_file_the_handler_opens(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(log, "DEFAULT_PATH", Path(tmp, "auto-2048.log")):
+            self.addCleanup(log.setup, "info", Path(tmp, "auto-2048.log"))
+            self.assertEqual(log.setup("info", name="learn").name, "learn.log")
+            self.assertTrue(Path(tmp, "learn.log").exists())
 
 
 class Levels(unittest.TestCase):

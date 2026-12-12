@@ -1,3 +1,5 @@
+import contextlib
+import io
 import random
 import tempfile
 import unittest
@@ -90,6 +92,27 @@ class SelfPlay(unittest.TestCase):
         self.assertTrue((batch_.boards != 0).any())
 
 
+class Output(unittest.TestCase):
+    def test_progress_reaches_the_terminal(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as printed:
+            learn.main(
+                [
+                    "--actions",
+                    "64",
+                    "--batch",
+                    "16",
+                    "--report",
+                    "64",
+                    "--games",
+                    "1",
+                    "--out",
+                    str(Path(tmp) / "w.bin"),
+                ]
+            )
+        self.assertIn("actions", printed.getvalue())
+        self.assertIn("wrote", printed.getvalue())
+
+
 class Resume(unittest.TestCase):
     """A run can pick up the weights a previous one left behind."""
 
@@ -101,15 +124,13 @@ class Resume(unittest.TestCase):
             net.learn(packed, 3.0)
             net.save(out)
             before = net.tables[0][net.slots(packed, 0)]
-            self.assertEqual(learn.main(["--resume", "--actions", "0", "--out", str(out)]), 0)
+            self.assertEqual(learn.main(["--resume", str(out), "--actions", "0", "--out", str(out)]), 0)
             self.assertEqual(learn.Net.load(out).tables[0][net.slots(packed, 0)], before)
             self.assertNotEqual(before, 0.0)
 
     def test_resume_without_a_file_says_so(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(SystemExit) as caught:
-                learn.main(["--resume", "--out", str(Path(tmp) / "missing.bin")])
-            self.assertIn("nothing to resume", str(caught.exception))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(FileNotFoundError):
+            learn.main(["--resume", str(Path(tmp) / "missing.bin"), "--out", str(Path(tmp) / "out.bin")])
 
 
 if __name__ == "__main__":
