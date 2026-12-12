@@ -1,12 +1,12 @@
 """Move selection.  Every solver answers one question: which way to swipe?
 
-`Expectimax` searches our moves and the game's spawns; `Learned` is the same
-search with the leaves scored by a trained N-tuple network instead of the hand
-weights; `Nneonneo` is his bitboard search, ported to Rust.  They share nothing
-but the `Solver` interface.
+`Expectimax` searches our moves and the game's spawns; `Nneonneo` is his bitboard
+search; `RustNtuple` is the same expectimax with the leaves scored by a trained
+N-tuple network.  They share nothing but the `Solver` interface.
 
-`RustExpectimax` is `Expectimax` compiled: the same budget, leaf and tie-break,
-and the name `expectimax` builds it when the extension is there.
+`RustExpectimax` and `RustNtuple` are the search compiled, and the names
+`expectimax` and `ntuple` build them when the extension is there.  The network
+lives in the extension too (`rust/src/network.rs`); Python has no copy of it.
 """
 
 import logging
@@ -15,7 +15,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
-from auto_2048 import learn
+from auto_2048 import weights
 from auto_2048.board import DIRECTIONS, EMPTY, SIZE, Board, Direction
 
 try:  # the extension is optional: scripts/build-rust.sh builds it
@@ -150,38 +150,9 @@ class Expectimax(Solver):
         return max(gained + self._expect(after, depth - 1) for after, gained in moves.values())
 
 
-class Learned(Expectimax):
-    """Expectimax with the leaves scored by a trained N-tuple network.
-
-    It also learns: every move the game really makes is one TD(0) sample, taken
-    against the board the game actually spawned, and the weights are saved every
-    few hundred moves.  The rate is a tenth of the offline trainer's — one sample
-    per move cannot be averaged over, and a bad step would be visible at once.
-    """
-
-    name = "learned"
-    ALPHA = 0.01
-    SAVE_EVERY = 200
-
-    def __init__(self, depth: int | None = None, nodes: int | None = None, path: Path | None = None) -> None:
-        self.path = Path(path or learn.DEFAULT_WEIGHTS)
-        self.net = learn.Net.load(self.path)
-        self.learned = 0
-        super().__init__(depth=depth, nodes=nodes, leaf=lambda board: self.net.value(learn.from_board(board)))
-
-    def observe(self, after: Board, seen: Board) -> None:
-        """One real move: the afterstate we chose, and the board it led to."""
-        packed = learn.from_board(after)
-        target = learn.target(learn.from_board(seen), self.net)
-        self.net.learn(packed, self.ALPHA * (target - self.net.value(packed)))
-        self.learned += 1
-        if self.learned % self.SAVE_EVERY == 0:
-            self.save()
-
-    def save(self) -> None:
-        """Write the weights now, so a crash costs at most SAVE_EVERY moves."""
-        self.net.save(self.path)
-        logger.info("%d moves learned, weights saved to %s", self.learned, self.path)
+def _values(board: Board) -> list[int]:
+    """A board as the flat list of tiles the extension reads."""
+    return [value for row in board.rows for value in row]
 
 
 def _empty_cells(board: Board) -> list[tuple[int, int]]:
@@ -249,8 +220,8 @@ def _heuristic(board: Board) -> float:
 class RustExpectimax(Solver):
     """`Expectimax`, compiled: the same budget, leaf and tie-break, in Rust.
 
-    `Expectimax` stays the reference implementation — `Learned` subclasses it —
-    and this is what the registry builds under the name `expectimax`.
+    `Expectimax` stays the reference the extension is tested against, and this is
+    what the registry builds under the name `expectimax`.
     """
 
     name = "expectimax"
@@ -261,7 +232,37 @@ class RustExpectimax(Solver):
         self.engine = _rust.Expectimax(depth=depth, nodes=nodes)
 
     def choose(self, board: Board) -> Direction | None:
-        return self.engine.choose([value for row in board.rows for value in row])
+        return self.engine.choose(_values(board))
+
+
+class RustNtuple(Solver):
+    """Expectimax with the leaves scored by the trained network, in Rust.
+
+    The weights live in the extension, so the moves the game really makes are
+    learned there too, and a save is the same `weights.bin`.  One sample per real
+    move cannot be averaged over, so it learns a tenth as fast as the trainer.
+    """
+
+    name = "ntuple"
+
+    def __init__(self, depth: int | None = None, nodes: int | None = None, path: Path | None = None) -> None:
+        if _rust is None:
+            raise ImportError("the Rust search is not built: run scripts/build-rust.sh")
+        self.path = Path(path or weights.DEFAULT_WEIGHTS)
+        self.engine = _rust.Ntuple(str(self.path), depth=depth, nodes=nodes)
+
+    def value(self, board: Board) -> float:
+        """What the network thinks of a board: twelve window lookups."""
+        return self.engine.value(_values(board))
+
+    def choose(self, board: Board) -> Direction | None:
+        return self.engine.choose(_values(board))
+
+    def observe(self, after: Board, seen: Board) -> None:
+        self.engine.observe(_values(after), _values(seen))
+
+    def save(self) -> None:
+        self.engine.save()
 
 
 class Nneonneo(Solver):
@@ -283,20 +284,20 @@ class Nneonneo(Solver):
         self.engine = _rust.Nneonneo(depth=depth)
 
     def choose(self, board: Board) -> Direction | None:
-        return self.engine.choose([value for row in board.rows for value in row])
+        return self.engine.choose(_values(board))
 
 
 SOLVERS: dict[str, Callable[..., Solver]] = {}
 
 
 def register() -> None:
-    """(Re)build the registry: `learned` needs weights, `nneonneo` a built extension."""
+    """(Re)build the registry: `ntuple` needs weights, `nneonneo` a built extension."""
     SOLVERS.clear()
     SOLVERS["expectimax"] = RustExpectimax if _rust is not None else Expectimax
-    if learn.DEFAULT_WEIGHTS.exists():  # trained weights ship separately, see learn.py
-        SOLVERS["learned"] = Learned
     if _rust is not None:
         SOLVERS["nneonneo"] = Nneonneo
+        if weights.DEFAULT_WEIGHTS.exists():  # trained weights ship separately
+            SOLVERS["ntuple"] = RustNtuple
 
 
 register()

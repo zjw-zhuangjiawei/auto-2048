@@ -1,49 +1,32 @@
-//! The Python expectimax, in Rust: the same budget, leaf and tie-break.
-//!
-//! `Expectimax` in `solver.py` stays the reference — `Learned` subclasses it —
-//! and this is the same search compiled, so a move costs a fraction of a second
-//! instead of hundreds of milliseconds.  The board is a u64 of log2 ranks, and
-//! the same move tables slide it.
+//! The hand-written expectimax from `solver.py`, ported: iterative deepening
+//! against a node budget, a leaf of four terms, and a tie going to the earlier
+//! direction in `board.DIRECTIONS` order.
 
 use std::collections::HashMap;
 
-use pyo3::exceptions::PyValueError;
-use pyo3::prelude::*;
-
-use crate::{CELLS, execute, pack, tile_sum};
+use crate::board::{count_empty, execute, max_rank, move_gain, rank, CELLS};
+use crate::search::{Chooser, Leaf};
 
 // The leaf's four terms, in the order (empty cells, monotonicity, smoothness,
 // biggest tile) — `solver.WEIGHTS`, measured in log2 tile values.
 const WEIGHTS: (f64, f64, f64, f64) = (270.0, 100.0, 60.0, 1.0);
 const DEAD_END: f64 = 1e6;
-// The Python search's own order, `board.DIRECTIONS`: ties go to the earlier one.
-const ORDER: [usize; 4] = [2, 3, 0, 1]; // left, right, up, down
 const DEFAULT_DEPTH: u8 = 8;
 const DEFAULT_NODES: u32 = 2_000;
+// The Python search's own order, `board.DIRECTIONS`: ties go to the earlier one.
+pub(crate) const ORDER: [usize; 4] = [2, 3, 0, 1]; // left, right, up, down
 
-fn rank(board: u64, cell: usize) -> u32 {
-    ((board >> (4 * cell)) & 0xF) as u32
-}
-
-fn empties(board: u64) -> u32 {
-    (0..CELLS).filter(|cell| rank(board, *cell) == 0).count() as u32
-}
-
-fn top(board: u64) -> u32 {
-    (0..CELLS).map(|cell| rank(board, cell)).max().unwrap_or(0)
-}
-
-/// How much each line fights one direction: 0 when it is perfectly ordered.
+/// How much each line fights one direction, 0 when it is perfectly ordered.
 fn monotonicity(board: u64) -> f64 {
     let mut penalty = 0.0;
+    let mut line = [0u32; 4];
     for i in 0..4 {
-        let mut line = [0u32; 4];
-        for j in 0..4 {
-            line[j] = rank(board, 4 * i + j);
+        for (j, cell) in line.iter_mut().enumerate() {
+            *cell = rank(board, 4 * i + j);
         }
         penalty += line_penalty(&line);
-        for j in 0..4 {
-            line[j] = rank(board, 4 * j + i);
+        for (j, cell) in line.iter_mut().enumerate() {
+            *cell = rank(board, 4 * j + i);
         }
         penalty += line_penalty(&line);
     }
@@ -52,13 +35,18 @@ fn monotonicity(board: u64) -> f64 {
 
 /// One line's penalty: the smaller of its two directions' total fall.
 fn line_penalty(line: &[u32; 4]) -> f64 {
-    let logs: Vec<f64> = line.iter().filter(|r| **r != 0).map(|r| f64::from(*r)).collect();
-    if logs.len() < 2 {
+    let mut logs = [0f64; 4];
+    let mut count = 0;
+    for &value in line.iter().filter(|value| **value != 0) {
+        logs[count] = f64::from(value);
+        count += 1;
+    }
+    if count < 2 {
         return 0.0;
     }
     let mut falls = 0.0;
     let mut rises = 0.0;
-    for pair in logs.windows(2) {
+    for pair in logs[..count].windows(2) {
         falls += (pair[0] - pair[1]).max(0.0);
         rises += (pair[1] - pair[0]).max(0.0);
     }
@@ -88,27 +76,42 @@ fn smoothness(board: u64) -> f64 {
     penalty
 }
 
-fn leaf(board: u64) -> f64 {
+/// The leaf's score: empty cells and the biggest tile reward, the rest punish.
+pub fn leaf(board: u64) -> f64 {
     let (empty, mono, smooth, tile) = WEIGHTS;
-    empty * f64::from(empties(board)) - mono * monotonicity(board) - smooth * smoothness(board)
-        + tile * f64::from(top(board))
+    empty * f64::from(count_empty(board)) - mono * monotonicity(board) - smooth * smoothness(board)
+        + tile * f64::from(max_rank(board))
 }
 
-/// The points a slide earns: a merge keeps the sum of the tiles on the board.
-fn gain(before: u64, after: u64) -> f64 {
-    tile_sum(after) as f64 - tile_sum(before) as f64
+/// The points a slide earns: every merged tile is its own value.
+fn gain(direction: usize, board: u64) -> f64 {
+    move_gain(direction, board) as f64
 }
 
-struct OutOfNodes;
+/// The hand-written leaf, as one a search can borrow.
+pub struct Hand;
 
-struct Search {
-    left: i64,
-    table: HashMap<(u64, u8), f64>,
+impl Leaf for Hand {
+    fn value(&self, board: u64) -> f64 {
+        leaf(board)
+    }
 }
 
-impl Search {
+static HAND: Hand = Hand;
+
+pub(crate) struct OutOfNodes;
+
+/// The search is generic over its leaf so the compiler inlines it: a leaf is
+/// one lookup per node, and a trait object would cost a call there.
+pub(crate) struct Search<'a, L: Leaf> {
+    pub(crate) leaf: &'a L,
+    pub(crate) left: i64,
+    pub(crate) table: HashMap<(u64, u8), f64>,
+}
+
+impl<L: Leaf> Search<'_, L> {
     /// The game's turn: each empty cell gets a 2 (nine times in ten) or a 4.
-    fn expect(&mut self, board: u64, depth: u8) -> Result<f64, OutOfNodes> {
+    pub(crate) fn expect(&mut self, board: u64, depth: u8) -> Result<f64, OutOfNodes> {
         if let Some(&value) = self.table.get(&(board, depth)) {
             return Ok(value);
         }
@@ -135,9 +138,9 @@ impl Search {
     }
 
     /// Our turn: the best move, or a dead end when nothing moves.
-    fn best(&mut self, board: u64, depth: u8) -> Result<f64, OutOfNodes> {
+    pub(crate) fn best(&mut self, board: u64, depth: u8) -> Result<f64, OutOfNodes> {
         if depth == 0 {
-            return Ok(leaf(board));
+            return Ok(self.leaf.value(board));
         }
         let mut best: Option<f64> = None;
         for direction in ORDER {
@@ -145,7 +148,7 @@ impl Search {
             if slid == board {
                 continue;
             }
-            let value = gain(board, slid) + self.expect(slid, depth - 1)?;
+            let value = gain(direction, board) + self.expect(slid, depth - 1)?;
             best = Some(match best {
                 Some(known) if known >= value => known,
                 _ => value,
@@ -155,14 +158,14 @@ impl Search {
     }
 
     /// The best of our moves at `depth`, ties going to the earlier direction.
-    fn root(&mut self, board: u64, depth: u8) -> Result<usize, OutOfNodes> {
+    pub(crate) fn root(&mut self, board: u64, depth: u8) -> Result<usize, OutOfNodes> {
         let mut best: Option<(usize, f64)> = None;
         for direction in ORDER {
             let slid = execute(direction, board);
             if slid == board {
                 continue;
             }
-            let value = gain(board, slid) + self.expect(slid, depth - 1)?;
+            let value = gain(direction, board) + self.expect(slid, depth - 1)?;
             if best.is_none_or(|(_, known)| value > known) {
                 best = Some((direction, value));
             }
@@ -171,33 +174,32 @@ impl Search {
     }
 }
 
-/// `solver.Expectimax`, compiled: iterative deepening against a node budget.
-#[pyclass]
-struct Expectimax {
+/// The search as the bench and the Python side drive it.
+pub struct Expectimax {
     depth: u8,
     nodes: u32,
 }
 
-#[pymethods]
 impl Expectimax {
-    #[new]
-    #[pyo3(signature = (depth=None, nodes=None))]
-    fn new(depth: Option<u8>, nodes: Option<u32>) -> PyResult<Self> {
+    pub fn new(depth: Option<u8>, nodes: Option<u32>) -> Result<Self, String> {
         let depth = depth.unwrap_or(DEFAULT_DEPTH);
         let nodes = nodes.unwrap_or(DEFAULT_NODES);
         if depth == 0 {
-            return Err(PyValueError::new_err("depth must be >= 1"));
+            return Err("depth must be >= 1".to_string());
         }
         if nodes == 0 {
-            return Err(PyValueError::new_err("nodes must be >= 1"));
+            return Err("nodes must be >= 1".to_string());
         }
         Ok(Self { depth, nodes })
     }
 
     /// The deepest move the budget buys, searching one whole ply at a time.
-    fn choose(&mut self, values: Vec<u32>) -> PyResult<Option<&'static str>> {
-        let board = pack(&values)?;
-        let mut search = Search { left: i64::from(self.nodes), table: HashMap::new() };
+    pub fn choose(&mut self, board: u64) -> Option<usize> {
+        let mut search = Search {
+            leaf: &HAND,
+            left: i64::from(self.nodes),
+            table: HashMap::new(),
+        };
         let mut best = None;
         for depth in 1..=self.depth {
             match search.root(board, depth) {
@@ -205,18 +207,16 @@ impl Expectimax {
                 Err(OutOfNodes) => break,
             }
         }
-        let Some(direction) = best.or_else(|| ORDER.into_iter().find(|d| execute(*d, board) != board)) else {
-            return Ok(None);
-        };
-        Ok(Some(["up", "down", "left", "right"][direction]))
-    }
-
-    /// The leaf's score for a board, for comparing against the Python search.
-    fn heuristic(&self, values: Vec<u32>) -> PyResult<f64> {
-        Ok(leaf(pack(&values)?))
+        best.or_else(|| {
+            ORDER
+                .into_iter()
+                .find(|direction| execute(*direction, board) != board)
+        })
     }
 }
 
-pub fn add(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<Expectimax>()
+impl Chooser for Expectimax {
+    fn choose(&mut self, board: u64) -> Option<usize> {
+        Expectimax::choose(self, board)
+    }
 }

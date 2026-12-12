@@ -62,25 +62,30 @@ search is the Rust port of `solver.Expectimax`, which stays in Python as the
 reference: same budget, leaf and tie-break, a millisecond a move instead of two
 hundred.
 
-`learned` runs the same search with a trained network scoring the leaves, and it
-keeps learning from the moves it plays: every move is one training sample, and
-the weights are saved as it goes, so it gets a little better each game. It is
-only offered once there are weights to load. Press `w` to fetch the newest
-pretrained network into `~/.local/share/auto-2048/weights.bin` (the platform's
-data directory elsewhere) and `learned` appears. To train your own instead:
+`ntuple` runs the same search with a trained N-tuple network scoring the leaves,
+and it keeps learning from the moves it plays: every move is one training
+sample, and the weights are saved as it goes, so it gets a little better each
+game. It is only offered once there are weights to load. Press `w` to fetch the
+newest pretrained network into `~/.local/share/auto-2048/weights.bin` (the
+platform's data directory elsewhere) and `ntuple` appears. `s` swaps between the
+solvers.
+
+The network, its search and its trainer are Rust — Python has no copy of the
+network, only the release that ships it. To train your own:
 
 ```
-uv run python -m auto_2048.learn --actions 100000000 --batch 1024
+cargo run --release --manifest-path rust/Cargo.toml -- train \
+    --actions 100000000 --batch 1024 --out ~/.local/share/auto-2048/weights.bin
 ```
 
 which writes the same file; `--resume PATH` continues from weights you already
-have. `s` swaps between the solvers.
+have, and `--report N` says how often to score and save.
 
 Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
 newest one.
 
 `nneonneo` — [his bitboard search](https://github.com/nneonneo/2048-ai), ported
-to Rust — goes deeper than `learned` in the same second: a board is
+to Rust — goes deeper than `ntuple` in the same second: a board is
 64 bits, a slide is four table lookups, and the leaves are scored by his
 four-rows-plus-four-columns evaluation. `uv sync` builds it; after editing
 `rust/`, rebuild it in place with
@@ -96,15 +101,17 @@ and `nneonneo` appears in `s`.
 ## Measuring a solver
 
 A phone game takes minutes and tuning wants hundreds, so the game also runs in
-memory, with the same rules and the same solvers:
+memory, with the same rules and the same solvers — all of it in Rust:
 
 ```
-uv run python -m auto_2048.bench --solver expectimax --games 20 --jobs 8
+cargo run --release --manifest-path rust/Cargo.toml -- bench --solver nneonneo --games 20
 ```
 
 It plays the games in parallel and prints the median and mean score, the best
 tile, how often it reached 2048, and the seconds a game took. `--depth` and
-`--nodes` override the solver's own budget, which is what a tuning run varies.
+`--nodes` override the solver's own budget, which is what a tuning run varies;
+`--solver ntuple --weights PATH` scores a trained network, one thread, because
+the network is 805 MB.
 
 ## Settings
 
@@ -136,7 +143,7 @@ settle_ms = 120
 depth = 8
 nodes = 2000
 
-[search.learned]
+[search.ntuple]
 depth = 8
 nodes = 2000
 ```
@@ -150,8 +157,8 @@ file is just the defaults. It holds choices only: the device is picked each run
 Nothing is printed to the terminal — the app owns it — so everything goes to a
 log file in the platform's cache directory: `~/.cache/auto-2048/auto-2048.log` on
 Linux, `~/Library/Caches/auto-2048/` on macOS, `%LOCALAPPDATA%\auto-2048\` on
-Windows. A training run writes `learn.log` beside it and prints its progress as
-well, so the two can run at the same time.
+Windows. A training run prints its progress to the terminal instead, so the two
+can run at the same time.
 
 `AUTO_2048_LOG` picks the level (`trace`, `debug`, `info`, `warn`, `error`;
 default `info`) and `AUTO_2048_LOG_FILE` moves the file:
@@ -161,7 +168,7 @@ AUTO_2048_LOG=debug uv run auto-2048
 ```
 
 `debug` records what each turn cost — `screenshot 1216x2640 in 260 ms`,
-`board read in 11 ms`, `learned: left after 8 plies, 1998 of 2000 nodes, 340 ms`
+`board read in 11 ms`, `ntuple: left after 8 plies, 1998 of 2000 nodes, 340 ms`
 — which is where to look when a move feels slow. The Rust searches do not log.
 
 ## If it does not work

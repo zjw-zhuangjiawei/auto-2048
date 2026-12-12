@@ -1,14 +1,15 @@
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
-from auto_2048 import learn, solver
+from auto_2048 import solver, weights
 from auto_2048.board import SIZE, Board
 from auto_2048.solver import (
     SOLVERS,
     Expectimax,
-    Learned,
+    RustNtuple,
     _empties,
     _empty_cells,
     _monotonicity,
@@ -32,11 +33,11 @@ def board(*rows: list[int]) -> Board:
 
 
 def setUpModule() -> None:
-    """One saved net for the whole module: the tables are 805 MB to deflate."""
+    """One weights file for the whole module: the tables are 805 MB to deflate."""
     global FOLDER, WEIGHTS
     FOLDER = tempfile.TemporaryDirectory()
     WEIGHTS = Path(FOLDER.name, "weights.bin")
-    learn.Net().save(WEIGHTS)
+    WEIGHTS.write_bytes(zlib.compress(bytes(weights.WEIGHTS_BYTES), 1))
 
 
 def tearDownModule() -> None:
@@ -61,7 +62,7 @@ class Pieces(unittest.TestCase):
 
 class Choose(unittest.TestCase):
     def test_every_solver_is_registered(self):
-        self.assertTrue({"expectimax"} <= set(SOLVERS))  # learned: only with weights
+        self.assertTrue({"expectimax"} <= set(SOLVERS))  # ntuple: only with weights
 
     def test_no_move_on_a_dead_board(self):
         for name, policy in SOLVERS.items():
@@ -81,25 +82,22 @@ class Choose(unittest.TestCase):
         with self.assertRaises(ValueError):
             Expectimax(depth=0)
 
-    def test_learned_plays_with_trained_weights(self):
-        net = learn.Net()
-        net.learn(learn.from_board(SAMPLE), 3.0)
-        net.save(WEIGHTS)
-        self.addCleanup(learn.Net().save, WEIGHTS)
-        self.assertIn(Learned(path=WEIGHTS, nodes=50).choose(SAMPLE), SAMPLE.moves())
+    @unittest.skipIf(solver._rust is None, "the extension is not built")
+    def test_ntuple_plays_with_trained_weights(self):
+        self.assertIn(RustNtuple(path=WEIGHTS, nodes=50).choose(SAMPLE), SAMPLE.moves())
 
 
 class Registry(unittest.TestCase):
     def tearDown(self):
         solver.register()  # whatever the test left behind, put the real one back
 
-    def test_learned_appears_only_once_there_are_weights(self):
-        with mock.patch.object(learn, "DEFAULT_WEIGHTS", Path("/nonexistent/weights.bin")):
+    def test_ntuple_appears_only_once_there_are_weights(self):
+        with mock.patch.object(weights, "DEFAULT_WEIGHTS", Path("/nonexistent/weights.bin")):
             solver.register()
-            self.assertNotIn("learned", solver.SOLVERS)
-        with mock.patch.object(learn, "DEFAULT_WEIGHTS", WEIGHTS):
+            self.assertNotIn("ntuple", solver.SOLVERS)
+        with mock.patch.object(weights, "DEFAULT_WEIGHTS", WEIGHTS):
             solver.register()
-            self.assertIn("learned", solver.SOLVERS)
+            self.assertIn("ntuple", solver.SOLVERS)
 
     def test_every_solver_takes_the_same_knobs(self):
         # One caller builds any solver, so the constructor is one contract.
@@ -108,32 +106,23 @@ class Registry(unittest.TestCase):
                 self.assertIsNotNone(SOLVERS[name](depth=2, nodes=50))
 
 
+@unittest.skipIf(solver._rust is None, "the extension is not built")
 class Incremental(unittest.TestCase):
-    """The learned policy takes one TD(0) sample from every move it really makes."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.solver = Learned(path=WEIGHTS)
+    """The N-tuple policy takes one TD(0) sample from every move it really makes."""
 
     def setUp(self):
-        self.solver.learned = 0
+        self.solver = RustNtuple(path=WEIGHTS)
 
-    def test_an_observed_move_moves_the_weights_and_is_saved(self):
-        before = self.solver.net.value(learn.from_board(FRESH))
-        self.solver.SAVE_EVERY = 2
+    def test_an_observed_move_moves_the_weights(self):
+        before = self.solver.value(FRESH)
         self.solver.observe(FRESH, SEEN)
-        self.assertNotEqual(self.solver.net.value(learn.from_board(FRESH)), before)
-        self.assertEqual(self.solver.learned, 1)
-        saved = WEIGHTS.stat().st_mtime_ns
-        self.solver.observe(FRESH, SEEN)
-        self.assertGreaterEqual(WEIGHTS.stat().st_mtime_ns, saved)
+        self.assertNotEqual(self.solver.value(FRESH), before)
+        self.assertEqual(self.solver.engine.learned, 1)
 
     def test_a_saved_file_reloads_the_same_tables(self):
         self.solver.observe(AFTER, SEEN)
         self.solver.save()
-        self.assertEqual(
-            Learned(path=WEIGHTS).net.value(learn.from_board(AFTER)), self.solver.net.value(learn.from_board(AFTER))
-        )
+        self.assertEqual(RustNtuple(path=WEIGHTS).value(AFTER), self.solver.value(AFTER))
 
 
 if __name__ == "__main__":

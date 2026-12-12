@@ -4,11 +4,24 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "_rust"
-crate-type = ["cdylib"]
+name = "auto_2048_rust"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "auto-2048-rs"
+path = "src/main.rs"
+
+[features]
+# The Python bindings are built by maturin with `--features python`; a plain
+# `cargo run` leaves pyo3 out, so the bench needs no Python at all.
+default = []
+python = ["dep:pyo3"]
 
 [dependencies]
-pyo3 = { version = "0.30.1", features = ["extension-module"] }
+clap = { version = "4.6.10", features = ["derive"] }
+fastrand = "2"
+flate2 = "1.1.11"
+pyo3 = { version = "0.30.1", features = ["extension-module"], optional = true }
 
 [profile.release]
 lto = true

@@ -4,8 +4,7 @@ The TUI owns stdout, so nothing here writes to the terminal unless a run asks fo
 it (`stream=True`, for a training run); the handler goes to
 `AUTO_2048_LOG_FILE`, by default the platform's cache directory
 (`~/.cache/auto-2048/auto-2048.log` on Linux), and `AUTO_2048_LOG` picks the level
-— `trace`, `debug`, `info`, `warn` or `error`.  The app and a training run write
-different files (`auto-2048.log`, `learn.log`), so they can run at the same time.
+— `trace`, `debug`, `info`, `warn` or `error`.
 """
 
 import logging

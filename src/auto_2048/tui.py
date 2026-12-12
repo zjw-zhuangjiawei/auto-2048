@@ -29,7 +29,7 @@ from textual.widgets import (
 )
 from textual.worker import Worker
 
-from auto_2048 import adb, learn, play
+from auto_2048 import adb, play, weights
 from auto_2048 import config as settings
 from auto_2048.board import SIZE, Board
 from auto_2048.play import Game
@@ -387,18 +387,18 @@ class Player(App[None]):
         self.push_screen(DeviceScreen(), self._device_chosen)
 
     def action_weights(self) -> None:
-        """Fetch the published network; `learned` appears once it has landed."""
+        """Fetch the published network; `ntuple` appears once it has landed."""
         self._say("downloading [bold]the newest weights release[/]")
         self.run_worker(self._download, thread=True, group="download", exclusive=True)
 
     def _download(self) -> None:
         try:
-            size = learn.download(url=self.config.weights_url or None)
+            size = weights.download(url=self.config.weights_url or None)
         except RuntimeError as exc:
             self._tell(f"[ansi_red]{exc}[/]")
             return
         register()
-        self._tell(f"[ansi_green]weights ready[/] ({size / 1e6:.1f} MB) — [bold]s[/] now offers learned")
+        self._tell(f"[ansi_green]weights ready[/] ({size / 1e6:.1f} MB) — [bold]s[/] now offers ntuple")
         self._tell_ui(self._status)
 
     def _device_chosen(self, serial: str | None) -> None:

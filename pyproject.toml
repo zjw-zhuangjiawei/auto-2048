@@ -26,6 +26,7 @@ build-backend = "maturin"
 
 [tool.maturin]
 manifest-path = "rust/Cargo.toml"
+features = ["python"]
 python-source = "src"
 module-name = "auto_2048._rust"
 

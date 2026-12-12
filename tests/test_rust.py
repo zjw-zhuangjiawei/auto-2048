@@ -1,13 +1,23 @@
 import random
 import unittest
 
-from auto_2048 import bench, solver
-from auto_2048.board import DIRECTIONS, Board
+from auto_2048 import solver
+from auto_2048.board import DIRECTIONS, SIZE, Board
 
 try:
     from auto_2048._rust import Expectimax, Nneonneo
 except ImportError:  # pragma: no cover - the extension is optional
     raise unittest.SkipTest("the Rust module is not built") from None
+
+
+def spawn(board: Board, rng: random.Random) -> Board:
+    """A 2 (or, one time in ten, a 4) on one empty cell — a test board builder."""
+    row, col = rng.choice([(r, c) for r in range(SIZE) for c in range(SIZE) if not board[r, c]])
+    rows = [
+        [rng.choice((2, 2, 2, 4)) if (r, c) == (row, col) else value for c, value in enumerate(cells)]
+        for r, cells in enumerate(board.rows)
+    ]
+    return Board(rows)
 
 
 class Slides(unittest.TestCase):
@@ -24,9 +34,9 @@ class Slides(unittest.TestCase):
     def test_sparse_boards_match(self):
         rng = random.Random(0)
         for _ in range(200):
-            board = bench.spawn(bench.spawn(Board.empty(), rng), rng)
+            board = spawn(spawn(Board.empty(), rng), rng)
             for _ in range(rng.randrange(1, 6)):
-                board = bench.spawn(board, rng)
+                board = spawn(board, rng)
             self.assert_same_move(board)
 
     def test_dense_boards_match(self):
@@ -97,9 +107,9 @@ class Registry(unittest.TestCase):
     def test_nneonneo_is_offered(self):
         self.assertIn("nneonneo", solver.SOLVERS)
 
-    def test_the_bench_can_score_it(self):
-        result = bench.play(solver.SOLVERS["nneonneo"](depth=2), random.Random(0))
-        self.assertGreaterEqual(result.moves, 1)
+    def test_it_returns_a_legal_move(self):
+        position = Board([[2, 4, 0, 0], [0] * SIZE, [0] * SIZE, [0] * SIZE])
+        self.assertIn(solver.SOLVERS["nneonneo"](depth=2).choose(position), position.moves())
 
 
 if __name__ == "__main__":

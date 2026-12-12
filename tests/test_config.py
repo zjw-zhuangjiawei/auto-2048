@@ -21,10 +21,10 @@ class Store(unittest.TestCase):
 
     def test_settings_round_trip(self):
         saved = config.Config(
-            solver="learned",
+            solver="ntuple",
             swipe_ms=200,
             settle_ms=150,
-            search={"learned": config.Search(depth=4, nodes=800)},
+            search={"ntuple": config.Search(depth=4, nodes=800)},
         )
         config.save(saved, self.file)
         self.assertEqual(config.load(self.file), saved)
@@ -40,19 +40,19 @@ class Store(unittest.TestCase):
 
     def test_each_solver_keeps_its_own_numbers(self):
         saved = config.Config(
-            search={"expectimax": config.Search(depth=8, nodes=2000), "learned": config.Search(depth=2, nodes=300)}
+            search={"expectimax": config.Search(depth=8, nodes=2000), "ntuple": config.Search(depth=2, nodes=300)}
         )
         config.save(saved, self.file)
         loaded = config.load(self.file)
-        self.assertEqual(loaded.of("learned").depth, 2)
+        self.assertEqual(loaded.of("ntuple").depth, 2)
         self.assertEqual(loaded.of("expectimax").nodes, 2000)
         self.assertEqual(loaded.of("unknown").depth, 8)  # a solver never saved
 
     def test_a_key_this_version_no_longer_has_is_ignored(self):
         # `serial` used to be here; a file from then must still load.
-        self.file.write_text('solver = "learned"\nserial = "10.0.0.1:5555"\n')
+        self.file.write_text('solver = "ntuple"\nserial = "10.0.0.1:5555"\n')
         loaded = config.load(self.file)
-        self.assertEqual(loaded.solver, "learned")
+        self.assertEqual(loaded.solver, "ntuple")
         self.assertFalse(hasattr(loaded, "serial"))
 
     def test_a_broken_file_falls_back_to_the_defaults(self):
