@@ -6,9 +6,9 @@
 [![Textual](https://img.shields.io/badge/TUI-Textual-5e5ce6?style=flat-square)](https://textual.textualize.io/)
 [![uv](https://img.shields.io/badge/managed%20by-uv-de5fe9?style=flat-square)](https://docs.astral.sh/uv/)
 
-A terminal app that plays 2048 on your Android phone. It screenshots the screen,
-reads the board, picks a move, swipes, and repeats. You watch — and can pause it,
-swap its solver, or take over whenever you like.
+A terminal app that plays 2048 on your Android phone.
+
+![A game played to 2048, the ten seconds before the tile appears and the five after](assets/2048.gif)
 
 ```
 uv run auto-2048
