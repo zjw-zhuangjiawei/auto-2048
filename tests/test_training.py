@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from auto_2048 import batch, learn
+from auto_2048 import learn
 from auto_2048.board import Board
 
 TILES = (0, 0, 0, 2, 4, 8, 16, 32, 64, 128)
@@ -27,10 +27,10 @@ class Agreement(unittest.TestCase):
             for _ in range(40):
                 table[rng.randrange(learn.WIDTH)] = rng.uniform(-3, 3)
         self.boards, self.array = sample(rng)
-        self.batch = batch.Batch.from_net(self.net, size=len(self.boards))
+        self.batch = learn.Batch.from_net(self.net, size=len(self.boards))
 
     def test_moves(self):
-        for name, move in (("left", batch.left), ("right", batch.right), ("up", batch.up), ("down", batch.down)):
+        for name, move in (("left", learn.left), ("right", learn.right), ("up", learn.up), ("down", learn.down)):
             moved, gained = move(self.array)
             for i, board in enumerate(self.boards):
                 expected = learn.moves(board).get(name)
@@ -75,19 +75,41 @@ class Agreement(unittest.TestCase):
 
 class SelfPlay(unittest.TestCase):
     def test_a_few_steps_keep_the_tables_finite(self):
-        batch_ = batch.Batch(64, seed=0)
+        batch_ = learn.Batch(64, seed=0)
         for _ in range(40):
             batch_.step(0.1)
         self.assertTrue(all(np.isfinite(table).all() for table in batch_.weights))
         self.assertTrue(np.isfinite(batch_.value(batch_.boards)).all())
 
     def test_stuck_boards_start_over(self):
-        batch_ = batch.Batch(8, seed=3)
+        batch_ = learn.Batch(8, seed=3)
         batch_.boards[:] = learn.from_board(Board([[2, 4, 2, 4], [4, 2, 4, 2], [2, 4, 2, 4], [4, 2, 4, 2]]))
         before = batch_.games
         batch_.step(0.1)
         self.assertGreaterEqual(batch_.games, before)
         self.assertTrue((batch_.boards != 0).any())
+
+
+class Resume(unittest.TestCase):
+    """A run can pick up the weights a previous one left behind."""
+
+    def test_resume_starts_from_the_weights_on_disk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "weights.bin"
+            net = learn.Net()
+            packed = learn.from_board(Board([[2, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]))
+            net.learn(packed, 3.0)
+            net.save(out)
+            before = net.tables[0][net.slots(packed, 0)]
+            self.assertEqual(learn.main(["--resume", "--actions", "0", "--out", str(out)]), 0)
+            self.assertEqual(learn.Net.load(out).tables[0][net.slots(packed, 0)], before)
+            self.assertNotEqual(before, 0.0)
+
+    def test_resume_without_a_file_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit) as caught:
+                learn.main(["--resume", "--out", str(Path(tmp) / "missing.bin")])
+            self.assertIn("nothing to resume", str(caught.exception))
 
 
 if __name__ == "__main__":

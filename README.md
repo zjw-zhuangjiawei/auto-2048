@@ -20,8 +20,9 @@ line (`431 ← +32 score 7292 max 512`).
 
 ## Install
 
-- `adb` on `PATH` and a phone with the game installed (tested on
-  `com.Apinsky.Lite2048`), reachable over USB or wireless debugging.
+- `adb` on `PATH` and a phone with the game installed — built for
+  `com.Apinsky.Lite2048` 1.1.02 on Android 17 — reachable over USB or wireless
+  debugging.
 - Python 3.14 and [`uv`](https://docs.astral.sh/uv/).
 
 ```
@@ -62,7 +63,7 @@ pretrained network into `~/.local/share/auto-2048/weights.bin` (the platform's
 data directory elsewhere) and `learned` appears. To train your own instead:
 
 ```
-uv run python -m auto_2048.batch --actions 100000000 --batch 1024
+uv run python -m auto_2048.learn --actions 100000000 --batch 1024
 ```
 
 which writes the same file. `s` swaps between the solvers.
