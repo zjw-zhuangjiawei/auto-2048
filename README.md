@@ -72,6 +72,19 @@ have. `s` swaps between the solvers.
 Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
 newest one.
 
+## Measuring a solver
+
+A phone game takes minutes and tuning wants hundreds, so the game also runs in
+memory, with the same rules and the same solvers:
+
+```
+uv run python -m auto_2048.arena --solver expectimax --games 20 --jobs 8
+```
+
+It plays the games in parallel and prints the median and mean score, the best
+tile, how often it reached 2048, and the seconds a game took. `--depth` and
+`--nodes` override the solver's own budget, which is what a tuning run varies.
+
 ## Settings
 
 The app remembers the solver, the swipe and settle times, the weights URL and,
