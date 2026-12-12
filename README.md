@@ -1,6 +1,6 @@
 # auto-2048
 
-[![CI](https://github.com/zjw-zhuangjiawei/auto-2048/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/zjw-zhuangjiawei/auto-2048/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/zjw-zhuangjiawei/auto-2048/ci.yml?style=flat-square&branch=main)](https://github.com/zjw-zhuangjiawei/auto-2048/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.14-blue?style=flat-square)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Textual](https://img.shields.io/badge/TUI-Textual-5e5ce6?style=flat-square)](https://textual.textualize.io/)
