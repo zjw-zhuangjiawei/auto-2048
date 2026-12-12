@@ -4,6 +4,9 @@
 search with the leaves scored by a trained N-tuple network instead of the hand
 weights; `Nneonneo` is his bitboard search, ported to Rust.  They share nothing
 but the `Solver` interface.
+
+`RustExpectimax` is `Expectimax` compiled: the same budget, leaf and tie-break,
+and the name `expectimax` builds it when the extension is there.
 """
 
 import logging
@@ -243,6 +246,24 @@ def _heuristic(board: Board) -> float:
     )
 
 
+class RustExpectimax(Solver):
+    """`Expectimax`, compiled: the same budget, leaf and tie-break, in Rust.
+
+    `Expectimax` stays the reference implementation — `Learned` subclasses it —
+    and this is what the registry builds under the name `expectimax`.
+    """
+
+    name = "expectimax"
+
+    def __init__(self, depth: int | None = None, nodes: int | None = None) -> None:
+        if _rust is None:
+            raise ImportError("the Rust search is not built: run scripts/build-rust.sh")
+        self.engine = _rust.Expectimax(depth=depth, nodes=nodes)
+
+    def choose(self, board: Board) -> Direction | None:
+        return self.engine.choose([value for row in board.rows for value in row])
+
+
 class Nneonneo(Solver):
     """The ported bitboard expectimax: nneonneo/2048-ai's search, in Rust.
 
@@ -271,7 +292,7 @@ SOLVERS: dict[str, Callable[..., Solver]] = {}
 def register() -> None:
     """(Re)build the registry: `learned` needs weights, `nneonneo` a built extension."""
     SOLVERS.clear()
-    SOLVERS["expectimax"] = Expectimax
+    SOLVERS["expectimax"] = RustExpectimax if _rust is not None else Expectimax
     if learn.DEFAULT_WEIGHTS.exists():  # trained weights ship separately, see learn.py
         SOLVERS["learned"] = Learned
     if _rust is not None:

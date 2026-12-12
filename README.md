@@ -57,7 +57,10 @@ waits for `r` instead of swiping on a stale guess.
 
 ## Solvers
 
-`expectimax` — the default — searches ahead with a hand-written evaluation.
+`expectimax` — the default — searches ahead with a hand-written evaluation. The
+search is the Rust port of `solver.Expectimax`, which stays in Python as the
+reference: same budget, leaf and tie-break, a millisecond a move instead of two
+hundred.
 
 `learned` runs the same search with a trained network scoring the leaves, and it
 keeps learning from the moves it plays: every move is one training sample, and
@@ -77,7 +80,7 @@ Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
 newest one.
 
 `nneonneo` — [his bitboard search](https://github.com/nneonneo/2048-ai), ported
-to Rust — goes deeper than either Python solver in the same second: a board is
+to Rust — goes deeper than `learned` in the same second: a board is
 64 bits, a slide is four table lookups, and the leaves are scored by his
 four-rows-plus-four-columns evaluation. `uv sync` builds it; after editing
 `rust/`, rebuild it in place with
@@ -158,8 +161,8 @@ AUTO_2048_LOG=debug uv run auto-2048
 ```
 
 `debug` records what each turn cost — `screenshot 1216x2640 in 260 ms`,
-`board read in 11 ms`, `expectimax: left after 8 plies, 1998 of 2000 nodes,
-340 ms` — which is where to look when a move feels slow.
+`board read in 11 ms`, `learned: left after 8 plies, 1998 of 2000 nodes, 340 ms`
+— which is where to look when a move feels slow. The Rust searches do not log.
 
 ## If it does not work
 

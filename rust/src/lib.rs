@@ -16,8 +16,10 @@ use std::sync::OnceLock;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+mod expectimax;
+
 const ROW_MASK: u64 = 0xFFFF;
-const CELLS: usize = 16;
+pub(crate) const CELLS: usize = 16;
 const CPROB_THRESH: f32 = 0.0001;
 const CACHE_DEPTH_LIMIT: u8 = 15;
 
@@ -37,6 +39,7 @@ struct Tables {
     right: Vec<u64>,
     heur: Vec<f32>,
     score: Vec<f32>,
+    value: Vec<u32>,
 }
 
 fn tables() -> &'static Tables {
@@ -49,6 +52,7 @@ fn build_tables() -> Tables {
     let mut right = vec![0u64; 65536];
     let mut heur = vec![0f32; 65536];
     let mut score = vec![0f32; 65536];
+    let mut value = vec![0u32; 65536];
     for row in 0..65536u32 {
         let line = [
             (row & 0xF) as u8,
@@ -61,11 +65,12 @@ fn build_tables() -> Tables {
             .filter(|rank| **rank >= 2)
             .map(|rank| (*rank as f32 - 1.0) * (1u32 << rank) as f32)
             .sum();
+        value[row as usize] = line.iter().filter(|rank| **rank != 0).map(|rank| 1u32 << rank).sum();
         heur[row as usize] = line_heur(&line);
         left[row as usize] = slide(&line, true) as u64;
         right[row as usize] = slide(&line, false) as u64;
     }
-    Tables { left, right, heur, score }
+    Tables { left, right, heur, score, value }
 }
 
 /// One line's heuristic: reward empty cells and mergeable pairs, punish a
@@ -168,7 +173,7 @@ fn slide_rows(board: u64, to_left: bool) -> u64 {
 }
 
 /// The board after `direction` (0 up, 1 down, 2 left, 3 right).
-fn execute(direction: usize, board: u64) -> u64 {
+pub(crate) fn execute(direction: usize, board: u64) -> u64 {
     match direction {
         0 => transpose(slide_rows(transpose(board), true)),
         1 => transpose(slide_rows(transpose(board), false)),
@@ -278,7 +283,18 @@ impl Search {
     }
 }
 
-fn pack(values: &[u32]) -> PyResult<u64> {
+/// The sum of the tiles on the board, which a merge leaves unchanged.
+pub(crate) fn tile_sum(board: u64) -> u64 {
+    let table = &tables().value;
+    u64::from(
+        table[(board & ROW_MASK) as usize]
+            + table[((board >> 16) & ROW_MASK) as usize]
+            + table[((board >> 32) & ROW_MASK) as usize]
+            + table[((board >> 48) & ROW_MASK) as usize],
+    )
+}
+
+pub(crate) fn pack(values: &[u32]) -> PyResult<u64> {
     if values.len() != CELLS {
         return Err(PyValueError::new_err(format!("a board is {CELLS} tiles, got {}", values.len())));
     }
@@ -363,5 +379,6 @@ impl Nneonneo {
 #[pymodule]
 fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Nneonneo>()?;
+    expectimax::add(m)?;
     Ok(())
 }

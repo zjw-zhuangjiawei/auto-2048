@@ -5,7 +5,7 @@ from auto_2048 import bench, solver
 from auto_2048.board import DIRECTIONS, Board
 
 try:
-    from auto_2048._rust import Nneonneo
+    from auto_2048._rust import Expectimax, Nneonneo
 except ImportError:  # pragma: no cover - the extension is optional
     raise unittest.SkipTest("the Rust module is not built") from None
 
@@ -35,6 +35,37 @@ class Slides(unittest.TestCase):
         for _ in range(200):
             rows = [[2 ** rng.choice(ranks) if rng.random() < 0.9 else 0 for _ in range(4)] for _ in range(4)]
             self.assert_same_move(Board(rows))
+
+
+class ExpectimaxParity(unittest.TestCase):
+    """The compiled search against the Python one it was ported from."""
+
+    BOARDS = (
+        Board(((2, 0, 0, 2), (4, 8, 0, 0), (0, 0, 16, 0), (2, 4, 8, 16))),
+        Board(((2, 4, 8, 16), (4, 8, 16, 32), (8, 16, 32, 64), (16, 32, 64, 0))),
+        Board(((2, 2, 2, 2), (4, 4, 4, 4), (8, 8, 8, 8), (16, 16, 16, 16))),
+    )
+
+    def test_the_leaf_is_the_same_score(self):
+        python, rust = solver.Expectimax(), Expectimax()
+        for board in self.BOARDS:
+            with self.subTest(board=str(board)):
+                values = [value for row in board.rows for value in row]
+                self.assertAlmostEqual(python.leaf(board), rust.heuristic(values), places=6)
+
+    def test_the_same_move_is_chosen(self):
+        for depth, nodes in ((1, 2000), (3, 2000), (6, 50)):
+            python = solver.Expectimax(depth=depth, nodes=nodes)
+            rust = solver.RustExpectimax(depth=depth, nodes=nodes)
+            for board in self.BOARDS:
+                with self.subTest(depth=depth, nodes=nodes, board=str(board)):
+                    self.assertEqual(python.choose(board), rust.choose(board))
+
+    def test_the_knobs_are_validated(self):
+        with self.assertRaises(ValueError):
+            Expectimax(depth=0)
+        with self.assertRaises(ValueError):
+            Expectimax(nodes=0)
 
 
 class Choosing(unittest.TestCase):

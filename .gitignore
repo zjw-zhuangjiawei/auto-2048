@@ -30,6 +30,9 @@ weights.json
 # Debug screenshots
 /screen*.png
 
+# Agent instructions, kept local
+AGENTS.md
+
 # Editor and OS noise
 .vscode/
 .DS_Store
