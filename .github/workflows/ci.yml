@@ -15,7 +15,17 @@ jobs:
           python-version: "3.14"
           enable-cache: true
 
-      - run: uv sync --locked
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      # maturin is the build backend, so this compiles the extension; forcing
+      # the package rebuild keeps it from being skipped when uv has it installed.
+      - run: uv sync --locked --reinstall-package auto-2048
+
+      # The suite skips the Rust tests when the extension is missing, so fail here.
+      - run: uv run python -c "import auto_2048._rust"
 
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests

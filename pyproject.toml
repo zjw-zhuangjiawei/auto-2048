@@ -1,6 +1,6 @@
 [project]
 name = "auto-2048"
-version = "0.1.0"
+version = "0.2.0"
 description = "Plays 2048 on an Android phone: adb screenshots in, swipes out"
 readme = "README.md"
 license = "MIT"
@@ -21,8 +21,13 @@ dependencies = [
 auto-2048 = "auto_2048:main"
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14.0"]
-build-backend = "uv_build"
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+python-source = "src"
+module-name = "auto_2048._rust"
 
 [tool.ty.environment]
 python-version = "3.14"
@@ -48,6 +53,7 @@ indent-style = "space"
 
 [dependency-groups]
 dev = [
+    "maturin>=1.16.0",
     "prek>=0.6.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",

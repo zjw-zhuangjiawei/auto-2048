@@ -18,6 +18,11 @@ wheels/
 .ruff_cache/
 .coverage
 
+# The Rust extension, built in place by maturin
+src/auto_2048/_rust*.so
+src/auto_2048/_rust*.pyd
+rust/target/
+
 # Trained weights
 weights.bin
 weights.json

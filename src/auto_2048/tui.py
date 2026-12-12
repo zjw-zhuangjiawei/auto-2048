@@ -373,7 +373,7 @@ class Player(App[None]):
             return
         self.swipe_ms, self.settle_ms = chosen["swipe"], chosen["settle"]
         self.depth, self.nodes = chosen["depth"], chosen["nodes"]
-        self.solver.depth, self.solver.nodes = self.depth, self.nodes
+        self.solver = SOLVERS[self.solver_name](depth=self.depth, nodes=self.nodes)
         if self.game is not None:
             self.game.swipe_ms, self.game.settle_ms = self.swipe_ms, self.settle_ms
         self._say(

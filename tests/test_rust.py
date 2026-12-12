@@ -1,0 +1,75 @@
+import random
+import unittest
+
+from auto_2048 import bench, solver
+from auto_2048.board import DIRECTIONS, Board
+
+try:
+    from auto_2048._rust import Nneonneo
+except ImportError:  # pragma: no cover - the extension is optional
+    raise unittest.SkipTest("the Rust module is not built") from None
+
+
+class Slides(unittest.TestCase):
+    """The Rust move tables against the Python board's own move."""
+
+    def assert_same_move(self, board: Board) -> None:
+        engine = Nneonneo()
+        values = [value for row in board.rows for value in row]
+        for direction in DIRECTIONS:
+            with self.subTest(board=str(board), direction=direction):
+                expected = board.move(direction)[0]
+                self.assertEqual(engine.slide(values, direction), [value for row in expected.rows for value in row])
+
+    def test_sparse_boards_match(self):
+        rng = random.Random(0)
+        for _ in range(200):
+            board = bench.spawn(bench.spawn(Board.empty(), rng), rng)
+            for _ in range(rng.randrange(1, 6)):
+                board = bench.spawn(board, rng)
+            self.assert_same_move(board)
+
+    def test_dense_boards_match(self):
+        rng = random.Random(1)
+        ranks = (1, 1, 2, 2, 3, 5, 11)
+        for _ in range(200):
+            rows = [[2 ** rng.choice(ranks) if rng.random() < 0.9 else 0 for _ in range(4)] for _ in range(4)]
+            self.assert_same_move(Board(rows))
+
+
+class Choosing(unittest.TestCase):
+    def test_a_dead_board_has_no_move(self):
+        self.assertIsNone(Nneonneo().choose([0] * 16))
+
+    def test_a_move_is_a_direction(self):
+        values = [2, 2, 0, 0] + [0] * 12
+        self.assertIn(Nneonneo(depth=2).choose(values), DIRECTIONS)
+
+    def test_the_score_is_the_tiles_summed(self):
+        # nneonneo's table: a 2^rank tile is worth (rank - 1) * 2^rank.
+        self.assertEqual(Nneonneo().score([2, 4, 8, 0] + [0] * 12), 0 + 4 + 16)
+
+    def test_a_board_is_sixteen_tiles(self):
+        with self.assertRaises(ValueError):
+            Nneonneo().choose([2] * 15)
+
+    def test_a_tile_is_a_power_of_two(self):
+        with self.assertRaises(ValueError):
+            Nneonneo().choose([3] + [0] * 15)
+
+    def test_a_depth_has_to_be_positive(self):
+        with self.assertRaises(ValueError):
+            Nneonneo(depth=0)
+
+
+class Registry(unittest.TestCase):
+    def test_nneonneo_is_offered(self):
+        self.assertIn("nneonneo", solver.SOLVERS)
+
+    def test_the_bench_can_score_it(self):
+        result = bench.play(solver.SOLVERS["nneonneo"](depth=2), random.Random(0))
+        self.assertGreaterEqual(result.moves, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

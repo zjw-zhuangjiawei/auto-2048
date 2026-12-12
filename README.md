@@ -24,12 +24,16 @@ line (`431 ← +32 score 7292 max 512`).
   `com.Apinsky.Lite2048` 1.1.02 on Android 17 — reachable over USB or wireless
   debugging.
 - Python 3.14 and [`uv`](https://docs.astral.sh/uv/).
+- A Rust toolchain, because `uv sync` builds the search extension.
 
 ```
 git clone <this repo> && cd auto-2048
 uv sync
 uv run auto-2048
 ```
+
+Wheels for Linux, macOS and Windows are attached to the releases, so an
+installed copy needs no toolchain.
 
 The device has to be awake and unlocked: the board is read from the same screen
 you see. The first run asks which device to drive (`d` changes it later, and a
@@ -72,13 +76,27 @@ have. `s` swaps between the solvers.
 Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
 newest one.
 
+`nneonneo` — [his bitboard search](https://github.com/nneonneo/2048-ai), ported
+to Rust — goes deeper than either Python solver in the same second: a board is
+64 bits, a slide is four table lookups, and the leaves are scored by his
+four-rows-plus-four-columns evaluation. `uv sync` builds it; after editing
+`rust/`, rebuild it in place with
+
+```
+./scripts/build-rust.sh        # Windows: .\scripts\build-rust.ps1
+```
+
+Both are `uv run maturin develop --release` in a trench coat.
+
+and `nneonneo` appears in `s`.
+
 ## Measuring a solver
 
 A phone game takes minutes and tuning wants hundreds, so the game also runs in
 memory, with the same rules and the same solvers:
 
 ```
-uv run python -m auto_2048.arena --solver expectimax --games 20 --jobs 8
+uv run python -m auto_2048.bench --solver expectimax --games 20 --jobs 8
 ```
 
 It plays the games in parallel and prints the median and mean score, the best

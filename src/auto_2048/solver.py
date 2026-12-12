@@ -2,7 +2,8 @@
 
 `Expectimax` searches our moves and the game's spawns; `Learned` is the same
 search with the leaves scored by a trained N-tuple network instead of the hand
-weights.  They share nothing but the `Solver` interface.
+weights; `Nneonneo` is his bitboard search, ported to Rust.  They share nothing
+but the `Solver` interface.
 """
 
 import logging
@@ -13,6 +14,11 @@ from pathlib import Path
 
 from auto_2048 import learn
 from auto_2048.board import DIRECTIONS, EMPTY, SIZE, Board, Direction
+
+try:  # the extension is optional: scripts/build-rust.sh builds it
+    from auto_2048 import _rust
+except ImportError:  # a pure-Python install still plays, just with the other solvers
+    _rust = None
 
 logger = logging.getLogger(__name__)
 
@@ -230,15 +236,38 @@ def _heuristic(board: Board) -> float:
     )
 
 
-SOLVERS: dict[str, type[Expectimax]] = {}
+class Nneonneo(Solver):
+    """The ported bitboard expectimax: nneonneo/2048-ai's search, in Rust.
+
+    A board is 64 bits and a slide is four table lookups, so this searches
+    hundreds of times more positions than the Python search in the same second.
+    The evaluation is his too: the four rows and four columns each score a line
+    through a 65536-entry table, and the depth grows with the distinct tiles on
+    the board.
+    """
+
+    name = "nneonneo"
+
+    def __init__(self, depth: int | None = None) -> None:
+        if _rust is None:
+            raise ImportError("the Rust search is not built: run scripts/build-rust.sh")
+        self.engine = _rust.Nneonneo(depth=depth)
+
+    def choose(self, board: Board) -> Direction | None:
+        return self.engine.choose([value for row in board.rows for value in row])
+
+
+SOLVERS: dict[str, Callable[..., Solver]] = {}
 
 
 def register() -> None:
-    """(Re)build the registry: `learned` only exists once there are weights."""
+    """(Re)build the registry: `learned` needs weights, `nneonneo` a built extension."""
     SOLVERS.clear()
     SOLVERS["expectimax"] = Expectimax
     if learn.DEFAULT_WEIGHTS.exists():  # trained weights ship separately, see learn.py
         SOLVERS["learned"] = Learned
+    if _rust is not None:
+        SOLVERS["nneonneo"] = Nneonneo
 
 
 register()

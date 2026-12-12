@@ -96,7 +96,7 @@ class Registry(unittest.TestCase):
     def test_learned_appears_only_once_there_are_weights(self):
         with mock.patch.object(learn, "DEFAULT_WEIGHTS", Path("/nonexistent/weights.bin")):
             solver.register()
-            self.assertEqual(set(solver.SOLVERS), {"expectimax"})
+            self.assertNotIn("learned", solver.SOLVERS)
         with mock.patch.object(learn, "DEFAULT_WEIGHTS", WEIGHTS):
             solver.register()
             self.assertIn("learned", solver.SOLVERS)

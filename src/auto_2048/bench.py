@@ -5,6 +5,7 @@ game also runs in memory, at whatever speed the solver allows.
 """
 
 import argparse
+import inspect
 import logging
 import multiprocessing
 import random
@@ -17,7 +18,7 @@ from auto_2048 import log
 from auto_2048.board import EMPTY, SIZE, Board
 from auto_2048.solver import SOLVERS, Solver
 
-logger = logging.getLogger("auto_2048.arena")
+logger = logging.getLogger("auto_2048.bench")
 
 FOUR = 0.1  # the game spawns a 4 one time in ten
 OPENING = 2  # the game starts with two tiles
@@ -83,14 +84,14 @@ def report(name: str, results: list[Result], seconds: float) -> str:
 
 
 def build(name: str, depth: int | None = None, nodes: int | None = None) -> Solver:
-    """The registered solver `name`, with its budget overridden when given."""
-    if depth is not None and nodes is not None:
-        return SOLVERS[name](depth=depth, nodes=nodes)
-    if depth is not None:
-        return SOLVERS[name](depth=depth)
-    if nodes is not None:
-        return SOLVERS[name](nodes=nodes)
-    return SOLVERS[name]()
+    """The registered solver `name`, with its budget overridden when given.
+
+    Only the knobs the solver takes are passed: the Rust search has no node
+    budget, so `--nodes` is the Python solvers' alone.
+    """
+    given: dict[str, int | None] = {"depth": depth, "nodes": nodes}
+    takes = inspect.signature(SOLVERS[name]).parameters
+    return SOLVERS[name](**{key: value for key, value in given.items() if key in takes and value is not None})
 
 
 def _games(job: tuple[str, int | None, int | None, int, int]) -> list[Result]:
@@ -111,8 +112,8 @@ class Options(argparse.Namespace):
 
 
 def main(argv: list[str] | None = None) -> None:
-    log.setup(name="arena", stream=True)
-    parser = argparse.ArgumentParser(prog="auto_2048.arena", description="Play games in memory to score a solver.")
+    log.setup(name="bench", stream=True)
+    parser = argparse.ArgumentParser(prog="auto_2048.bench", description="Play games in memory to score a solver.")
     parser.add_argument("--solver", choices=sorted(SOLVERS), default="expectimax", help="which solver to score")
     parser.add_argument("--games", type=int, default=10, help="how many games to play")
     parser.add_argument("--seed", type=int, default=0, help="the random stream the games share")
