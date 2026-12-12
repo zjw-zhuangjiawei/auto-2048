@@ -109,7 +109,7 @@ The app remembers the solver, the swipe and settle times, the weights URL and,
 per solver, the search depth and node budget. They live where the platform keeps
 per-user configuration:
 
-| | |
+| Platform | Path |
 | --- | --- |
 | Linux | `~/.config/auto-2048/config.toml` |
 | macOS | `~/Library/Application Support/auto-2048/config.toml` |
