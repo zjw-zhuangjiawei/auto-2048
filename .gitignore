@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Run logs
+*.log
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Trained weights
+weights.bin
+weights.json
+
+# Debug screenshots
+/screen*.png
+
+# Editor and OS noise
+.vscode/
+.DS_Store
+*.tmp

@@ -1,0 +1,136 @@
+# auto-2048
+
+[![CI](https://github.com/zjw-zhuangjiawei/auto-2048/actions/workflows/ci.yml/badge.svg?style=flat-square)](https://github.com/zjw-zhuangjiawei/auto-2048/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.14-blue?style=flat-square)](pyproject.toml)
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Textual](https://img.shields.io/badge/TUI-Textual-5e5ce6?style=flat-square)](https://textual.textualize.io/)
+[![uv](https://img.shields.io/badge/managed%20by-uv-de5fe9?style=flat-square)](https://docs.astral.sh/uv/)
+
+A terminal app that plays 2048 on your Android phone. It screenshots the screen,
+reads the board, picks a move, swipes, and repeats. You watch — and can pause it,
+swap its solver, or take over whenever you like.
+
+```
+uv run auto-2048
+```
+
+The board is drawn as a grid on the left, with the score, the move count, the
+spawn counts and the moves-per-minute on the right above a log of one move per
+line (`431 ← +32 score 7292 max 512`).
+
+## Install
+
+- `adb` on `PATH` and a phone with the game installed (tested on
+  `com.Apinsky.Lite2048`), reachable over USB or wireless debugging.
+- Python 3.14 and [`uv`](https://docs.astral.sh/uv/).
+
+```
+git clone <this repo> && cd auto-2048
+uv sync
+uv run auto-2048
+```
+
+The device has to be awake and unlocked: the board is read from the same screen
+you see. The first run asks which device to drive (`d` changes it later, and a
+network device can be paired from there).
+
+## Keys
+
+| key | |
+| --- | --- |
+| `space` | pause or resume |
+| `s` | swap the solver |
+| `d` | pick or connect a device |
+| `w` | download the published weights |
+| `r` | read the board again |
+| `t` | settings: swipe ms, settle ms, search depth, node budget |
+| `y` | start a new game |
+| `q` | quit |
+
+If a frame cannot be read, the loop stops with `● cannot read the board` and
+waits for `r` instead of swiping on a stale guess.
+
+## Solvers
+
+`expectimax` — the default — searches ahead with a hand-written evaluation.
+
+`learned` runs the same search with a trained network scoring the leaves, and it
+keeps learning from the moves it plays: every move is one training sample, and
+the weights are saved as it goes, so it gets a little better each game. It is
+only offered once there are weights to load. A pretrained network ships as the
+`weights.bin` asset of the latest release: download it to
+`~/.local/share/auto-2048/weights.bin` (the platform's data directory
+elsewhere) and `learned` appears. To train your own instead:
+
+```
+uv run python -m auto_2048.batch --actions 100000000 --batch 1024
+```
+
+which writes the same file. `s` swaps between the solvers.
+
+## Settings
+
+The app remembers the solver, the swipe and settle times, the weights URL and,
+per solver, the search depth and node budget. They live where the platform keeps
+per-user configuration:
+
+| | |
+| --- | --- |
+| Linux | `~/.config/auto-2048/config.toml` |
+| macOS | `~/Library/Application Support/auto-2048/config.toml` |
+| Windows | `%APPDATA%\auto-2048\config.toml` |
+
+The path can be moved with `--config PATH` or `$AUTO_2048_CONFIG`:
+
+```
+uv run auto-2048 --config /tmp/phone.toml
+```
+
+`weights_url` points the `w` key somewhere other than the release; leave it out
+to use the published one.
+
+```toml
+solver = "expectimax"
+swipe_ms = 120
+settle_ms = 120
+
+[search.expectimax]
+depth = 8
+nodes = 2000
+
+[search.learned]
+depth = 8
+nodes = 2000
+```
+
+The file is written when a setting changes, not on exit, and a missing or broken
+file is just the defaults. It holds choices only: the device is picked each run
+(the app drives the only attached one, and asks when there are several).
+
+## Logging
+
+Nothing is printed to the terminal — the app owns it — so everything goes to a
+log file in the platform's cache directory: `~/.cache/auto-2048/auto-2048.log` on
+Linux, `~/Library/Caches/auto-2048/` on macOS, `%LOCALAPPDATA%\auto-2048\` on
+Windows.
+
+`AUTO_2048_LOG` picks the level (`trace`, `debug`, `info`, `warn`, `error`;
+default `info`) and `AUTO_2048_LOG_FILE` moves the file:
+
+```
+AUTO_2048_LOG=debug uv run auto-2048
+```
+
+`debug` records what each turn cost — `screenshot 1216x2640 in 260 ms`,
+`board read in 11 ms`, `expectimax: left after 8 plies, 1998 of 2000 nodes,
+340 ms` — which is where to look when a move feels slow.
+
+## If it does not work
+
+- **`no device`** — `adb devices` should list the phone; over the network, pair
+  it first (the `d` screen takes `host:port` and an optional pairing code).
+- **`cannot read the board`** — the phone is locked, asleep, or showing something
+  else. Wake it, bring the game to the front, press `r`.
+- **The board is read but the score looks wrong** — the score is the sum of the
+  merges the moves produce; a broken read makes it re-read the screen instead.
+  A log at `debug` says which turn disagreed.
