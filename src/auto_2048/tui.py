@@ -388,16 +388,12 @@ class Player(App[None]):
 
     def action_weights(self) -> None:
         """Fetch the published network; `learned` appears once it has landed."""
-        self._say(f"downloading [bold]{self.weights_url}[/]")
+        self._say("downloading [bold]the newest weights release[/]")
         self.run_worker(self._download, thread=True, group="download", exclusive=True)
-
-    @property
-    def weights_url(self) -> str:
-        return self.config.weights_url or learn.WEIGHTS_URL
 
     def _download(self) -> None:
         try:
-            size = learn.download(url=self.weights_url)
+            size = learn.download(url=self.config.weights_url or None)
         except RuntimeError as exc:
             self._tell(f"[ansi_red]{exc}[/]")
             return

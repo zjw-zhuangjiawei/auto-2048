@@ -1,3 +1,4 @@
+import hashlib
 import random
 import tempfile
 import unittest
@@ -53,6 +54,43 @@ class Download(unittest.TestCase):
     def test_a_missing_url_is_a_readable_error(self):
         with self.assertRaises(RuntimeError):
             learn.download(path=Path(self.folder.name, "w.bin"), url=(Path(self.folder.name, "nope")).as_uri())
+
+    def test_a_published_checksum_is_checked(self):
+        url = self.published.as_uri()
+        Path(self.folder.name, "published.bin.sha256").write_text(f"{'0' * 64}  weights.bin\n")
+        with self.assertRaises(RuntimeError):
+            learn.download(path=Path(self.folder.name, "w.bin"), url=url)
+
+    def test_a_matching_checksum_is_accepted(self):
+        url = self.published.as_uri()
+        digest = hashlib.sha256(self.published.read_bytes()).hexdigest()
+        Path(self.folder.name, "published.bin.sha256").write_text(f"{digest}  weights.bin\n")
+        self.assertEqual(learn.download(path=Path(self.folder.name, "w.bin"), url=url), self.published.stat().st_size)
+
+
+class ReleaseTags(unittest.TestCase):
+    FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry><link rel="alternate" href="https://github.com/o/r/releases/tag/v0.2.0"/></entry>
+      <entry><link rel="alternate" href="https://github.com/o/r/releases/tag/weights-2026-12-12.1615"/></entry>
+      <entry><link rel="self" href="https://github.com/o/r/releases.atom"/></entry>
+    </feed>"""
+
+    def test_the_feed_gives_the_tags_newest_first(self):
+        self.assertEqual(learn.feed_tags(self.FEED), ["v0.2.0", "weights-2026-12-12.1615"])
+
+    def test_the_newest_weights_tag_wins(self):
+        tags = ["v0.2.0", "weights-2026-12-12.1615", "weights-2026-11-01.0900"]
+        self.assertEqual(learn.newest_weights_tag(tags), "weights-2026-12-12.1615")
+
+    def test_no_weights_release_is_a_readable_error(self):
+        with self.assertRaises(RuntimeError):
+            learn.newest_weights_tag(["v0.1.0"])
+
+    def test_the_url_carries_the_tag(self):
+        self.assertIn(
+            "/releases/download/weights-2026-12-12.1602/weights.bin", learn.weights_url("weights-2026-12-12.1602")
+        )
 
 
 class Pieces(unittest.TestCase):

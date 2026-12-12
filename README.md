@@ -57,16 +57,18 @@ waits for `r` instead of swiping on a stale guess.
 `learned` runs the same search with a trained network scoring the leaves, and it
 keeps learning from the moves it plays: every move is one training sample, and
 the weights are saved as it goes, so it gets a little better each game. It is
-only offered once there are weights to load. A pretrained network ships as the
-`weights.bin` asset of the latest release: download it to
-`~/.local/share/auto-2048/weights.bin` (the platform's data directory
-elsewhere) and `learned` appears. To train your own instead:
+only offered once there are weights to load. Press `w` to fetch the newest
+pretrained network into `~/.local/share/auto-2048/weights.bin` (the platform's
+data directory elsewhere) and `learned` appears. To train your own instead:
 
 ```
 uv run python -m auto_2048.batch --actions 100000000 --batch 1024
 ```
 
 which writes the same file. `s` swaps between the solvers.
+
+Weights ship as `weights-<date>` releases with a `.sha256`; `w` fetches the
+newest one.
 
 ## Settings
 
@@ -86,8 +88,8 @@ The path can be moved with `--config PATH` or `$AUTO_2048_CONFIG`:
 uv run auto-2048 --config /tmp/phone.toml
 ```
 
-`weights_url` points the `w` key somewhere other than the release; leave it out
-to use the published one.
+`weights_url` pins `w` to one file instead of the newest release — paste a
+release asset URL to reproduce an older network.
 
 ```toml
 solver = "expectimax"
